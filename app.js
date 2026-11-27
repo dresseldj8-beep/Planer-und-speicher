@@ -1,10 +1,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
-import { getFirestore, collection, addDoc, getDocs, query, orderBy, where, deleteDoc, doc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
-import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-storage.js";
 
 const $ = id => document.getElementById(id);
-const state = { user:null, profile:null, db:null, storage:null, auth:null, month:new Date(), events:[], folders:[], files:[], folder:null, reminders:new Set() };
+const state = { user:null, profile:null, auth:null, month:new Date(), events:[], folders:[], files:[], folder:null, reminders:new Set() };
 const toast = msg => { $("toast").textContent=msg; $("toast").classList.add("show"); setTimeout(()=>$("toast").classList.remove("show"),2800); };
 const api = async (path, options={}) => {
   const token = state.user ? await state.user.getIdToken() : "";
@@ -16,8 +14,9 @@ const api = async (path, options={}) => {
 const show = id => { ["authView","setupView","appView"].forEach(x=>$(x).classList.toggle("hidden",x!==id)); };
 const escapeHtml = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function setupFirebase(config){
-  if(!config.apiKey || !config.projectId) throw new Error("Firebase-Web-Konfiguration fehlt. Bitte Railway-Variablen eintragen.");
-  const app=initializeApp(config); state.auth=getAuth(app); state.db=getFirestore(app); state.storage=getStorage(app);
+  if(!config.apiKey || !config.projectId) throw new Error("Firebase-Web-Konfiguration fehlt. Bitte FIREBASE_API_KEY und FIREBASE_PROJECT_ID setzen.");
+  const app=initializeApp({apiKey:config.apiKey,authDomain:config.authDomain||config.projectId+".firebaseapp.com",projectId:config.projectId,appId:config.appId||undefined});
+  state.auth=getAuth(app);
 }
 async function initialize(){
   try { const config=await (await fetch("/api/config")).json(); setupFirebase(config); }
@@ -59,11 +58,8 @@ async function enterApp(user){
   } catch(e){ await signOut(state.auth); show("authView"); $("authError").textContent=e.message; }
 }
 function askNotificationPermission(){ if("Notification" in window && Notification.permission==="default") Notification.requestPermission().catch(()=>{}); }
-async function loadEvents(){
-  const snap=await getDocs(query(collection(state.db,"events"),orderBy("start","asc")));
-  state.events=snap.docs.map(d=>({id:d.id,...d.data()})); renderCalendar(); renderUpcoming(); scheduleReminders();
-}
-const fmtDate=(d,opts={dateStyle:"medium",timeStyle:"short"})=>new Intl.DateTimeFormat("de-DE",opts).format(d instanceof Date?d:d.toDate());
+async function loadEvents(){ state.events=await api("/api/events"); renderCalendar(); renderUpcoming(); scheduleReminders(); }
+const fmtDate=(d,opts={dateStyle:"medium",timeStyle:"short"})=>new Intl.DateTimeFormat("de-DE",opts).format(new Date(d));
 function renderCalendar(){
   const y=state.month.getFullYear(),m=state.month.getMonth();
   $("monthLabel").textContent=new Intl.DateTimeFormat("de-DE",{month:"long",year:"numeric"}).format(state.month);
@@ -71,16 +67,16 @@ function renderCalendar(){
   const names=["Mo","Di","Mi","Do","Fr","Sa","So"];
   let html=names.map(n=>`<div class="day-name">${n}</div>`).join("");
   for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);const key=d.toDateString();
-    const events=state.events.filter(ev=>ev.start?.toDate && ev.start.toDate().toDateString()===key);
+    const events=state.events.filter(ev=>new Date(ev.start).toDateString()===key);
     html+=`<div class="day-cell ${d.getMonth()!==m?"outside":""} ${d.toDateString()===today.toDateString()?"today":""}"><div class="day-number">${d.getDate()}</div>${events.slice(0,3).map(ev=>`<span class="event-chip" title="${escapeHtml(ev.title)}">${escapeHtml(ev.title)}</span>`).join("")}${events.length>3?`<small>+${events.length-3}</small>`:""}</div>`;
   }
   $("calendarGrid").innerHTML=html;
 }
 function renderUpcoming(){
-  const upcoming=state.events.filter(e=>e.start?.toDate && e.start.toDate()>=new Date()).slice(0,8);
-  $("eventList").innerHTML=upcoming.length?upcoming.map(e=>{const d=e.start.toDate();return `<div class="event-row"><div class="event-date"><b>${d.getDate()}</b><small>${new Intl.DateTimeFormat("de-DE",{month:"short"}).format(d)}</small></div><div class="event-info"><b>${escapeHtml(e.title)}</b><small>${fmtDate(d)}${e.description?" · "+escapeHtml(e.description):""}</small></div><button data-delete-event="${e.id}" title="Termin löschen">Löschen</button></div>`}).join(""):'<div class="empty">Keine anstehenden Termine.</div>';
+  const upcoming=state.events.filter(e=>new Date(e.start)>=new Date()).slice(0,8);
+  $("eventList").innerHTML=upcoming.length?upcoming.map(e=>{const d=new Date(e.start);return `<div class="event-row"><div class="event-date"><b>${d.getDate()}</b><small>${new Intl.DateTimeFormat("de-DE",{month:"short"}).format(d)}</small></div><div class="event-info"><b>${escapeHtml(e.title)}</b><small>${fmtDate(d)}${e.description?" · "+escapeHtml(e.description):""}</small></div><button data-delete-event="${e.id}" title="Termin löschen">Löschen</button></div>`}).join(""):'<div class="empty">Keine anstehenden Termine.</div>';
 }
-$("eventList").addEventListener("click",async e=>{const id=e.target.dataset.deleteEvent;if(!id)return;try{await deleteDoc(doc(state.db,"events",id));toast("Termin gelöscht.");loadEvents();}catch(err){toast(err.message);}});
+$("eventList").addEventListener("click",async e=>{const id=e.target.dataset.deleteEvent;if(!id)return;try{await api("/api/events/"+encodeURIComponent(id),{method:"DELETE"});toast("Termin gelöscht.");loadEvents();}catch(err){toast(err.message);}});
 $("prevMonth").onclick=()=>{state.month.setMonth(state.month.getMonth()-1);renderCalendar();};
 $("nextMonth").onclick=()=>{state.month.setMonth(state.month.getMonth()+1);renderCalendar();};
 $("todayBtn").onclick=()=>{state.month=new Date();renderCalendar();};
@@ -88,18 +84,15 @@ $("addEventBtn").onclick=()=>{$("eventForm").reset();const now=new Date();now.se
 $("eventForm").addEventListener("submit",async e=>{
   e.preventDefault();const start=new Date($("eventStart").value),end=new Date($("eventEnd").value);
   if(end<=start){$("eventError").textContent="Das Ende muss nach dem Beginn liegen.";return;}
-  try{await addDoc(collection(state.db,"events"),{title:$("eventTitle").value.trim(),description:$("eventDescription").value.trim(),start,end,reminderMinutes:Number($("eventReminder").value),ownerUid:state.user.uid,createdAt:serverTimestamp()});$("eventDialog").close();toast("Termin gespeichert.");await loadEvents();}
+  try{await api("/api/events",{method:"POST",body:JSON.stringify({title:$("eventTitle").value.trim(),description:$("eventDescription").value.trim(),start:start.toISOString(),end:end.toISOString(),reminderMinutes:Number($("eventReminder").value)})});$("eventDialog").close();toast("Termin gespeichert.");await loadEvents();}
   catch(err){$("eventError").textContent=err.message;}
 });
 function scheduleReminders(){
   if(!("Notification" in window)||Notification.permission!=="granted")return;
   const now=Date.now();
-  state.events.forEach(e=>{if(!e.start?.toDate)return;const at=e.start.toDate().getTime()-(Number(e.reminderMinutes)||0)*60000;const key=e.id+":"+at;if(!e.reminderMinutes||at<now||state.reminders.has(key))return;state.reminders.add(key);setTimeout(()=>{if(Notification.permission==="granted")new Notification("Anstehender Termin",{body:e.title});},Math.min(at-now,2147480000));});
+  state.events.forEach(e=>{const at=new Date(e.start).getTime()-(Number(e.reminderMinutes)||0)*60000;const key=e.id+":"+at;if(!e.reminderMinutes||at<now||state.reminders.has(key))return;state.reminders.add(key);setTimeout(()=>{if(Notification.permission==="granted")new Notification("Anstehender Termin",{body:e.title});},Math.min(at-now,2147480000));});
 }
-async function loadFiles(){
-  const [folders,files]=await Promise.all([getDocs(query(collection(state.db,"folders"),orderBy("name"))),getDocs(query(collection(state.db,"files"),orderBy("createdAt","desc")))]);
-  state.folders=folders.docs.map(d=>({id:d.id,...d.data()}));state.files=files.docs.map(d=>({id:d.id,...d.data()}));renderFiles();
-}
+async function loadFiles(){ const [folders,files]=await Promise.all([api("/api/folders"),api("/api/files")]); state.folders=folders; state.files=files; renderFiles(); }
 function renderFiles(){
   const folders=state.folders.filter(f=>(f.parentId||null)===(state.folder||null));
   const files=state.files.filter(f=>(f.folderId||null)===(state.folder||null));
@@ -109,16 +102,19 @@ function renderFiles(){
   $("fileList").innerHTML=fhtml+filesHtml||'<div class="empty">Dieser Ordner ist noch leer.</div>';
 }
 $("newFolderBtn").onclick=()=>{$("folderForm").reset();$("folderDialog").showModal();};
-$("folderForm").addEventListener("submit",async e=>{e.preventDefault();try{await addDoc(collection(state.db,"folders"),{name:$("folderName").value.trim(),parentId:state.folder,ownerUid:state.user.uid,createdAt:serverTimestamp()});$("folderDialog").close();toast("Ordner erstellt.");loadFiles();}catch(err){toast(err.message);}});
+$("folderForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/folders",{method:"POST",body:JSON.stringify({name:$("folderName").value.trim(),parentId:state.folder})});$("folderDialog").close();toast("Ordner erstellt.");loadFiles();}catch(err){toast(err.message);}});
 $("fileList").addEventListener("click",async e=>{
   const t=e.target;
   if(t.dataset.openFolder){state.folder=t.dataset.openFolder;renderFiles();return;}
-  if(t.dataset.deleteFolder){const id=t.dataset.deleteFolder;if(state.files.some(f=>f.folderId===id)||state.folders.some(f=>f.parentId===id)){toast("Ordner ist nicht leer. Bitte zuerst Inhalte entfernen.");return;}if(confirm("Ordner wirklich löschen?")){await deleteDoc(doc(state.db,"folders",id));loadFiles();}return;}
-  if(t.dataset.download){const f=state.files.find(x=>x.id===t.dataset.download);if(f){const a=document.createElement("a");a.href=f.url;a.download=f.name;a.target="_blank";a.click();}return;}
-  if(t.dataset.deleteFile){const f=state.files.find(x=>x.id===t.dataset.deleteFile);if(f&&confirm(`Datei ${f.name} löschen?`)){try{await deleteObject(ref(state.storage,f.storagePath));await deleteDoc(doc(state.db,"files",f.id));toast("Datei gelöscht.");loadFiles();}catch(err){toast(err.message);}}}
+  if(t.dataset.deleteFolder){const id=t.dataset.deleteFolder;if(state.files.some(f=>f.folderId===id)||state.folders.some(f=>f.parentId===id)){toast("Ordner ist nicht leer. Bitte zuerst Inhalte entfernen.");return;}if(confirm("Ordner wirklich löschen?")){await api("/api/folders/"+id,{method:"DELETE"});loadFiles();}return;}
+  if(t.dataset.download){const f=state.files.find(x=>x.id===t.dataset.download);if(f){const {url}=await api("/api/files/"+f.id+"/download");window.open(url,"_blank","noopener");}return;}
+  if(t.dataset.deleteFile){const f=state.files.find(x=>x.id===t.dataset.deleteFile);if(f&&confirm(`Datei ${f.name} löschen?`)){try{await api("/api/files/"+f.id,{method:"DELETE"});toast("Datei gelöscht.");loadFiles();}catch(err){toast(err.message);}}}
 });
 $("fileInput").addEventListener("change",async e=>{
-  for(const file of [...e.target.files]){try{const id=crypto.randomUUID(),storagePath=`user-files/${state.user.uid}/${id}-${file.name.replace(/[\\/]/g,"_")}`;await uploadBytes(ref(state.storage,storagePath),file);const url=await getDownloadURL(ref(state.storage,storagePath));await addDoc(collection(state.db,"files"),{name:file.name,size:file.size,type:file.type,url,storagePath,folderId:state.folder,ownerUid:state.user.uid,createdAt:serverTimestamp()});toast(`${file.name} hochgeladen.`);}catch(err){toast(`${file.name}: ${err.message}`);}}
+  for(const file of [...e.target.files]){
+    try{const data=new FormData();data.append("file",file);if(state.folder)data.append("folderId",state.folder);await api("/api/files",{method:"POST",body:data});toast(file.name+" hochgeladen.");}
+    catch(err){toast(file.name+": "+err.message);}
+  }
   e.target.value="";loadFiles();
 });
 async function loadTeam(){
