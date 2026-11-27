@@ -98,7 +98,7 @@ function renderFiles(){
   const files=state.files.filter(f=>(f.folderId||null)===(state.folder||null));
   $("breadcrumb").textContent=state.folder?"Ordner / "+(state.folders.find(f=>f.id===state.folder)?.name||"Dateien"):"Alle Dateien";
   const fhtml=folders.map(f=>`<div class="file-row"><div class="file-icon">📁</div><div class="file-meta"><b>${escapeHtml(f.name)}</b><small>Ordner</small></div><button data-open-folder="${f.id}">Öffnen</button><button data-delete-folder="${f.id}">Löschen</button></div>`).join("");
-  const filesHtml=files.map(f=>`<div class="file-row"><div class="file-icon">📄</div><div class="file-meta"><b>${escapeHtml(f.name)}</b><small>${(f.size/1024/1024).toFixed(2)} MB · ${f.createdAt?.toDate?fmtDate(f.createdAt.toDate()):"Datei"}</small></div><button data-download="${f.id}">Download</button><button data-delete-file="${f.id}">Löschen</button></div>`).join("");
+  const filesHtml=files.map(f=>`<div class="file-row"><div class="file-icon">📄</div><div class="file-meta"><b>${escapeHtml(f.name)}</b><small>${(f.size/1024/1024).toFixed(2)} MB · ${f.createdAt?fmtDate(f.createdAt):"Datei"}</small></div><button data-download="${f.id}">Download</button><button data-delete-file="${f.id}">Löschen</button></div>`).join("");
   $("fileList").innerHTML=fhtml+filesHtml||'<div class="empty">Dieser Ordner ist noch leer.</div>';
 }
 $("newFolderBtn").onclick=()=>{$("folderForm").reset();$("folderDialog").showModal();};
