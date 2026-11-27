@@ -42,7 +42,7 @@ const bucket = process.env.AWS_S3_BUCKET_NAME;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024, files: 1 } });
 const cleanUsername = value => String(value || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 32);
 const internalEmail = username => `${username}@accounts.planer.local`;
-const validPassword = p => typeof p === "string" && p.length >= 10 && p.length <= 128;
+const validPassword = p => typeof p === "string" && p.length >= 8 && p.length <= 128;
 const asIso = value => value ? new Date(value).toISOString() : null;
 
 async function initDatabase() {
@@ -178,17 +178,25 @@ app.delete("/api/files/:id",async(req,res)=>{
 
 for(const asset of ["app.js","styles.css","icon.svg","manifest.webmanifest","sw.js"])app.get("/"+asset,(_req,res)=>res.sendFile(path.join(ROOT,asset)));
 app.get("/download",(_req,res)=>res.sendFile(path.join(ROOT,"website","index.html")));
+app.get("/setup",(_req,res)=>res.sendFile(path.join(ROOT,"index.html")));
 app.get("/",(_req,res)=>res.sendFile(path.join(ROOT,"index.html")));
 app.get("*",(_req,res)=>res.status(404).send("Nicht gefunden"));
 
 async function bootstrapConfiguredOwner(){
   const username=cleanUsername(process.env.BOOTSTRAP_OWNER_USERNAME),password=process.env.BOOTSTRAP_OWNER_PASSWORD;
   if(!firebaseReady||!pool||!username||!password)return;
-  const exists=await pool.query("SELECT uid FROM app_users WHERE role='owner' LIMIT 1");
-  if(exists.rowCount)return;
+  const exists=await pool.query("SELECT uid FROM app_users WHERE role='owner' AND username=$1 LIMIT 1",[username]);
   let user;
   try{
     const displayName=process.env.BOOTSTRAP_OWNER_DISPLAY_NAME||"Owner";
+    if(exists.rowCount){
+      await auth.updateUser(exists.rows[0].uid,{password,displayName,disabled:false});
+      await auth.setCustomUserClaims(exists.rows[0].uid,{role:"owner"});
+      console.log("Configured Owner account credentials refreshed.");
+      return;
+    }
+    const otherOwner=await pool.query("SELECT uid FROM app_users WHERE role='owner' LIMIT 1");
+    if(otherOwner.rowCount){console.warn("A different Owner account already exists; bootstrap skipped.");return;}
     user=await auth.createUser({email:internalEmail(username),password,displayName});
     await auth.setCustomUserClaims(user.uid,{role:"owner"});
     await pool.query("INSERT INTO app_users(uid,username,display_name,role) VALUES($1,$2,$3,'owner')",[user.uid,username,displayName]);
