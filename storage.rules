@@ -1,0 +1,15 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function staff() {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.active == true;
+    }
+    match /user-files/{uid}/{allPaths=**} {
+      allow read: if staff();
+      allow write: if staff() && request.auth.uid == uid &&
+        request.resource.size < 100 * 1024 * 1024;
+    }
+  }
+}

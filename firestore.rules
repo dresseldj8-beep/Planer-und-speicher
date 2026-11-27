@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function activeUser() {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true;
+    }
+    function staff() { return activeUser(); }
+    function ownerOrAdmin() { return staff() && (request.auth.token.owner == true || request.auth.token.admin == true); }
+
+    match /users/{uid} {
+      allow read: if staff() && (request.auth.uid == uid || ownerOrAdmin());
+      allow write: if false; // Alleen server met Admin SDK mag gebruikers beheren.
+    }
+    match /usernames/{username} { allow read, write: if false; }
+
+    match /events/{eventId} {
+      allow read: if staff();
+      allow create: if staff() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if staff() && (resource.data.ownerUid == request.auth.uid || ownerOrAdmin());
+    }
+    match /folders/{folderId} {
+      allow read: if staff();
+      allow create: if staff() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if staff() && (resource.data.ownerUid == request.auth.uid || ownerOrAdmin());
+    }
+    match /files/{fileId} {
+      allow read: if staff();
+      allow create: if staff() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if staff() && (resource.data.ownerUid == request.auth.uid || ownerOrAdmin());
+    }
+  }
+}

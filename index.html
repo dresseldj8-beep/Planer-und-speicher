@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827"><meta name="description" content="Planer & Speicher – Kalender und Team-Cloud">
+  <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <title>Planer & Speicher</title><link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="toast" class="toast" role="status"></div>
+  <main id="authView" class="auth-shell">
+    <section class="auth-card">
+      <div class="brand-mark">P<span>+</span></div>
+      <p class="eyebrow">DEIN DIGITALER ARBEITSPLATZ</p>
+      <h1>Planer <span>&</span> Speicher</h1>
+      <p class="muted">Termine organisieren. Dateien sicher ablegen. Gemeinsam arbeiten.</p>
+      <form id="loginForm" class="stack">
+        <label>Benutzername<input id="loginUsername" autocomplete="username" required placeholder="z. B. Owner"></label>
+        <label>Passwort<input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Dein Passwort"></label>
+        <button class="primary wide" type="submit">Anmelden <span>→</span></button>
+      </form>
+      <p id="authError" class="error"></p>
+      <a class="subtle-link" href="/setup">Erstes Owner-Konto einrichten</a>
+      <p class="tiny muted">Der Zugang ist nur für freigeschaltete Teammitglieder bestimmt.</p>
+    </section>
+  </main>
+
+  <main id="setupView" class="auth-shell hidden">
+    <section class="auth-card">
+      <div class="brand-mark">P<span>+</span></div><p class="eyebrow">ERSTEINRICHTUNG</p>
+      <h1>Owner-Konto erstellen</h1>
+      <p class="muted">Nur für die einmalige Einrichtung. Danach ist dieser Schritt gesperrt.</p>
+      <form id="setupForm" class="stack">
+        <label>Setup-Schlüssel<input id="setupSecret" type="password" required></label>
+        <label>Owner-Benutzername<input id="setupUsername" required minlength="3" placeholder="Owner"></label>
+        <label>Anzeigename<input id="setupDisplayName" placeholder="Administrator"></label>
+        <label>Passwort <span class="hint">Mindestens 10 Zeichen</span><input id="setupPassword" type="password" required minlength="10"></label>
+        <button class="primary wide" type="submit">Owner-Konto erstellen →</button>
+      </form>
+      <p id="setupError" class="error"></p><a class="subtle-link" href="/">Zur Anmeldung</a>
+    </section>
+  </main>
+
+  <div id="appView" class="app hidden">
+    <aside class="sidebar">
+      <a class="brand" href="#"><span class="brand-mark small">P<span>+</span></span><span>Planer <b>& Speicher</b></span></a>
+      <div class="workspace-label">ARBEITSBEREICH</div>
+      <nav>
+        <button class="nav-item active" data-page="calendar"><span>▦</span> Kalender</button>
+        <button class="nav-item" data-page="files"><span>▤</span> Dateien & Ordner</button>
+        <button class="nav-item owner-only hidden" data-page="team"><span>♙</span> Teamverwaltung</button>
+      </nav>
+      <div class="sidebar-bottom"><div class="secure"><span class="status-dot"></span><span><b>Cloud verbunden</b><small>Firebase-Speicher</small></span></div><button id="logoutBtn" class="logout">↗ Abmelden</button></div>
+    </aside>
+    <section class="main-area">
+      <header class="topbar"><div><p class="eyebrow" id="dateLabel">DEIN ÜBERBLICK</p><h2 id="pageTitle">Kalender</h2></div><div class="profile"><div class="avatar" id="avatar">O</div><div><b id="profileName">Teammitglied</b><small id="profileRole">Mitarbeiter</small></div></div></header>
+      <section id="calendarPage" class="page">
+        <div class="section-head"><div><h3>Deine Termine</h3><p>Behalte Aufgaben und wichtige Ereignisse im Blick.</p></div><button id="addEventBtn" class="primary">＋ Termin erstellen</button></div>
+        <div class="calendar-toolbar"><button id="prevMonth" class="icon-btn">←</button><h3 id="monthLabel"></h3><button id="nextMonth" class="icon-btn">→</button><button id="todayBtn" class="ghost">Heute</button></div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+        <div class="upcoming"><div class="section-head compact"><div><h3>Termine in Kürze</h3><p>Die nächsten Einträge</p></div></div><div id="eventList" class="event-list"><div class="empty">Noch keine Termine vorhanden.</div></div></div>
+      </section>
+      <section id="filesPage" class="page hidden">
+        <div class="section-head"><div><h3>Deine Dateien</h3><p>Deine Ablage – überall verfügbar.</p></div><div class="actions"><button id="newFolderBtn" class="ghost">＋ Ordner</button><label class="primary upload-btn">↑ Datei hochladen<input id="fileInput" type="file" multiple hidden></label></div></div>
+        <div class="storage-note"><span>☁</span><div><b>Cloud-Speicher</b><small>Dateien werden in Firebase Storage abgelegt und mit deinem Konto verknüpft.</small></div></div>
+        <div class="breadcrumb" id="breadcrumb">Alle Dateien</div><div id="fileList" class="file-list"><div class="empty">Lade deine Ablage …</div></div>
+      </section>
+      <section id="teamPage" class="page hidden">
+        <div class="section-head"><div><h3>Teamverwaltung</h3><p>Erstelle und verwalte persönliche Zugänge.</p></div></div>
+        <div class="team-layout"><form id="createUserForm" class="panel stack"><h3>Neues Konto anlegen</h3><label>Benutzername<input id="newUsername" required minlength="3"></label><label>Anzeigename<input id="newDisplayName" required></label><label>Startpasswort<input id="newPassword" type="password" required minlength="10"></label><label>Rolle<select id="newRole"><option value="employee">Mitarbeiter</option><option value="admin">Administrator</option></select></label><button class="primary" type="submit">Konto erstellen →</button><p class="hint">Das Startpasswort sicher an die Person übergeben. Es wird nicht angezeigt oder gespeichert.</p><p id="createUserError" class="error"></p></form><div class="panel"><h3>Teammitglieder</h3><div id="teamList" class="team-list">Lade Team …</div></div></div>
+      </section>
+    </section>
+  </div>
+
+  <dialog id="eventDialog" class="modal"><form id="eventForm" class="stack"><div class="modal-head"><div><p class="eyebrow">KALENDER</p><h3>Termin erstellen</h3></div><button type="button" class="close" data-close="eventDialog">×</button></div><label>Titel<input id="eventTitle" required maxlength="100"></label><label>Beschreibung<textarea id="eventDescription" rows="3"></textarea></label><div class="two-col"><label>Beginn<input id="eventStart" type="datetime-local" required></label><label>Ende<input id="eventEnd" type="datetime-local" required></label></div><label>Erinnerung<select id="eventReminder"><option value="0">Keine</option><option value="5">5 Minuten vorher</option><option value="15">15 Minuten vorher</option><option value="60">1 Stunde vorher</option><option value="1440">1 Tag vorher</option></select></label><button class="primary" type="submit">Termin speichern</button><p id="eventError" class="error"></p></form></dialog>
+  <dialog id="folderDialog" class="modal"><form id="folderForm" class="stack"><div class="modal-head"><h3>Neuen Ordner erstellen</h3><button type="button" class="close" data-close="folderDialog">×</button></div><label>Ordnername<input id="folderName" required maxlength="80"></label><button class="primary" type="submit">Ordner erstellen</button></form></dialog>
+  <script type="module" src="/app.js"></script>
+</body></html>
