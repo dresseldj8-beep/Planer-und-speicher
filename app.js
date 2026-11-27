@@ -6,7 +6,9 @@ const state = { user:null, profile:null, auth:null, month:new Date(), events:[],
 const toast = msg => { $("toast").textContent=msg; $("toast").classList.add("show"); setTimeout(()=>$("toast").classList.remove("show"),2800); };
 const api = async (path, options={}) => {
   const token = state.user ? await state.user.getIdToken() : "";
-  const res = await fetch(path,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`} : {}),...(options.headers||{})}});
+  const headers={...(token?{Authorization:`Bearer ${token}`}:{}),...(options.headers||{})};
+  if(options.body && !(options.body instanceof FormData)) headers["Content-Type"]="application/json";
+  const res = await fetch(path,{...options,headers});
   const data = await res.json().catch(()=>({}));
   if(!res.ok) throw new Error(data.error || "Ein Fehler ist aufgetreten.");
   return data;
