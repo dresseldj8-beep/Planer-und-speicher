@@ -94,7 +94,7 @@ function scheduleReminders(){
   const now=Date.now();
   state.events.forEach(e=>{const at=new Date(e.start).getTime()-(Number(e.reminderMinutes)||0)*60000;const key=e.id+":"+at;if(!e.reminderMinutes||at<now||state.reminders.has(key))return;state.reminders.add(key);setTimeout(()=>{if(Notification.permission==="granted")new Notification("Anstehender Termin",{body:e.title});},Math.min(at-now,2147480000));});
 }
-async function loadFiles(){ const [folders,files]=await Promise.all([api("/api/folders"),api("/api/files")]); state.folders=folders; state.files=files; renderFiles(); }
+async function loadFiles(){ const [folders,files,storage]=await Promise.all([api("/api/folders"),api("/api/files"),api("/api/storage")]); state.folders=folders; state.files=files; renderFiles(); const gb=n=>(n/1024/1024/1024).toFixed(2); $("storageUsage").textContent=gb(storage.usedBytes)+" GB verwendet · "+gb(storage.availableBytes)+" GB frei von 500 GB"; $("storageMeterFill").style.width=storage.percent+"%"; }
 function renderFiles(){
   const folders=state.folders.filter(f=>(f.parentId||null)===(state.folder||null));
   const files=state.files.filter(f=>(f.folderId||null)===(state.folder||null));
