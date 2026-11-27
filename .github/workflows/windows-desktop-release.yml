@@ -16,7 +16,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
         run: npm install
       - name: Build Windows installer
@@ -27,9 +26,12 @@ jobs:
           name: Planer-und-Speicher-Windows-Setup
           path: dist/*.exe
           if-no-files-found: error
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish latest Windows release
+        if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.2.0' }}
+          target_commitish: main
+          name: Planer & Speicher – Windows
           files: dist/*.exe
           generate_release_notes: true
