@@ -10,7 +10,7 @@
     "desktop": "electron .",
     "build:win": "electron-builder --win nsis --x64"
   },
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "build": {
     "appId": "de.planerundspeicher.desktop",
     "productName": "Planer & Speicher",
