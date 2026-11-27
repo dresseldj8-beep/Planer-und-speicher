@@ -180,4 +180,19 @@ for(const asset of ["app.js","styles.css","icon.svg","manifest.webmanifest","sw.
 app.get("/download",(_req,res)=>res.sendFile(path.join(ROOT,"website","index.html")));
 app.get("/",(_req,res)=>res.sendFile(path.join(ROOT,"index.html")));
 app.get("*",(_req,res)=>res.status(404).send("Nicht gefunden"));
-(async()=>{try{await initDatabase();console.log("PostgreSQL schema ready.");}catch(e){console.error("Database initialization failed:",e.message);}app.listen(PORT,()=>console.log(\`Planer & Speicher läuft auf Port \${PORT}\`));})();
+
+async function bootstrapConfiguredOwner(){
+  const username=cleanUsername(process.env.BOOTSTRAP_OWNER_USERNAME),password=process.env.BOOTSTRAP_OWNER_PASSWORD;
+  if(!firebaseReady||!pool||!username||!password)return;
+  const exists=await pool.query("SELECT uid FROM app_users WHERE role='owner' LIMIT 1");
+  if(exists.rowCount)return;
+  let user;
+  try{
+    const displayName=process.env.BOOTSTRAP_OWNER_DISPLAY_NAME||"Owner";
+    user=await auth.createUser({email:internalEmail(username),password,displayName});
+    await auth.setCustomUserClaims(user.uid,{role:"owner"});
+    await pool.query("INSERT INTO app_users(uid,username,display_name,role) VALUES($1,$2,$3,'owner')",[user.uid,username,displayName]);
+    console.log("Initial Owner account provisioned.");
+  }catch(e){if(user)await auth.deleteUser(user.uid).catch(()=>{});console.error("Owner bootstrap failed:",e.message);}
+}
+(async()=>{try{await initDatabase();console.log("PostgreSQL schema ready.");await bootstrapConfiguredOwner();}catch(e){console.error("Database initialization failed:",e.message);}app.listen(PORT,()=>console.log("Planer & Speicher läuft auf Port "+PORT));})();
