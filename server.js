@@ -39,6 +39,7 @@ const s3 = s3Ready ? new S3Client({
   credentials: { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY }
 }) : null;
 const bucket = process.env.AWS_S3_BUCKET_NAME;
+const STORAGE_QUOTA_BYTES = 500 * 1024 * 1024 * 1024;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024, files: 1 } });
 const cleanUsername = value => String(value || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 32);
 const internalEmail = username => `${username}@accounts.planer.local`;
@@ -155,11 +156,21 @@ app.delete("/api/folders/:id",async(req,res)=>{
   await pool.query("DELETE FROM folders WHERE id=$1 AND owner_uid=$2",[req.params.id,req.user.uid]);res.json({ok:true});
 });
 
+app.get("/api/storage",async(req,res)=>{
+  try{
+    const r=await pool.query("SELECT COALESCE(SUM(size_bytes),0)::text AS used_bytes FROM stored_files");
+    const used=Number(r.rows[0].used_bytes||0);
+    res.json({usedBytes:used,quotaBytes:STORAGE_QUOTA_BYTES,availableBytes:Math.max(0,STORAGE_QUOTA_BYTES-used),percent:Math.min(100,used/STORAGE_QUOTA_BYTES*100)});
+  }catch(e){console.error(e);res.status(500).json({error:"Speicherstatus konnte nicht geladen werden."});}
+});
 app.get("/api/files",async(req,res)=>{const r=await pool.query("SELECT id,name,folder_id,size_bytes,mime_type,created_at FROM stored_files WHERE owner_uid=$1 ORDER BY created_at DESC",[req.user.uid]);res.json(r.rows.map(x=>({id:x.id,name:x.name,folderId:x.folder_id,size:Number(x.size_bytes),type:x.mime_type,createdAt:asIso(x.created_at)})));});
 app.post("/api/files",upload.single("file"),async(req,res)=>{
   if(!s3)return res.status(503).json({error:"Railway Object Storage ist nicht konfiguriert."});if(!req.file)return res.status(400).json({error:"Keine Datei ausgewählt."});
   const folderId=req.body.folderId||null;
   try{
+    const usage=await pool.query("SELECT COALESCE(SUM(size_bytes),0)::text AS used_bytes FROM stored_files");
+    const used=Number(usage.rows[0].used_bytes||0);
+    if(used+req.file.size>STORAGE_QUOTA_BYTES)return res.status(413).json({error:"Der gemeinsame Speicher von 500 GB ist voll. Bitte lösche zuerst nicht benötigte Dateien."});
     if(folderId){const f=await pool.query("SELECT id FROM folders WHERE id=$1 AND owner_uid=$2",[folderId,req.user.uid]);if(!f.rowCount)return res.status(404).json({error:"Zielordner nicht gefunden."});}
     const id=crypto.randomUUID(),safeName=path.basename(req.file.originalname).replace(/[\r\n]/g,"_").slice(0,220),key=`users/${req.user.uid}/${id}`;
     await s3.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:req.file.buffer,ContentType:req.file.mimetype||"application/octet-stream"}));
