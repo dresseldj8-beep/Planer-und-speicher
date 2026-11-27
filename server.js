@@ -41,13 +41,13 @@ const s3 = s3Ready ? new S3Client({
 const bucket = process.env.AWS_S3_BUCKET_NAME;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024, files: 1 } });
 const cleanUsername = value => String(value || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 32);
-const internalEmail = username => \`\${username}@accounts.planer.local\`;
+const internalEmail = username => `${username}@accounts.planer.local`;
 const validPassword = p => typeof p === "string" && p.length >= 10 && p.length <= 128;
 const asIso = value => value ? new Date(value).toISOString() : null;
 
 async function initDatabase() {
   if (!pool) throw new Error("DATABASE_URL fehlt.");
-  await pool.query(\`
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS app_users (
       uid TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, display_name TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'employee' CHECK (role IN ('owner','admin','employee')),
@@ -70,7 +70,7 @@ async function initDatabase() {
       size_bytes BIGINT NOT NULL, mime_type TEXT NOT NULL DEFAULT 'application/octet-stream', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS stored_files_owner_created_idx ON stored_files(owner_uid, created_at DESC);
-  \`);
+  `);
 }
 function requireFirebase(req, res, next) {
   if (!firebaseReady || !pool) return res.status(503).json({ error: "Firebase oder PostgreSQL ist nicht konfiguriert." });
@@ -126,7 +126,7 @@ app.post("/api/users",requireOwner,async(req,res)=>{
   const username=cleanUsername(req.body?.username),password=req.body?.password,displayName=String(req.body?.displayName||username).trim().slice(0,80),role=req.body?.role==="admin"?"admin":"employee";
   if(username.length<3||!validPassword(password))return res.status(400).json({error:"Benutzername: mindestens 3 Zeichen. Passwort: mindestens 10 Zeichen."});
   let user;
-  try{user=await auth.createUser({email:internalEmail(username),password,displayName});await auth.setCustomUserClaims(user.uid,{role});await pool.query("INSERT INTO app_users(uid,username,display_name,role) VALUES($1,$2,$3,$4)",[user.uid,username,displayName,role]);res.status(201).json({ok:true,message:\`Konto \${username} wurde erstellt.\`});}
+  try{user=await auth.createUser({email:internalEmail(username),password,displayName});await auth.setCustomUserClaims(user.uid,{role});await pool.query("INSERT INTO app_users(uid,username,display_name,role) VALUES($1,$2,$3,$4)",[user.uid,username,displayName,role]);res.status(201).json({ok:true,message:`Konto ${username} wurde erstellt.`});}
   catch(e){if(user)await auth.deleteUser(user.uid).catch(()=>{});if(e.code==="23505"||e.code==="auth/email-already-exists")return res.status(409).json({error:"Benutzername ist bereits vergeben."});console.error(e);res.status(500).json({error:"Konto konnte nicht erstellt werden."});}
 });
 app.patch("/api/users/:uid",requireOwner,async(req,res)=>{
@@ -161,14 +161,14 @@ app.post("/api/files",upload.single("file"),async(req,res)=>{
   const folderId=req.body.folderId||null;
   try{
     if(folderId){const f=await pool.query("SELECT id FROM folders WHERE id=$1 AND owner_uid=$2",[folderId,req.user.uid]);if(!f.rowCount)return res.status(404).json({error:"Zielordner nicht gefunden."});}
-    const id=crypto.randomUUID(),safeName=path.basename(req.file.originalname).replace(/[\r\n]/g,"_").slice(0,220),key=\`users/\${req.user.uid}/\${id}\`;
+    const id=crypto.randomUUID(),safeName=path.basename(req.file.originalname).replace(/[\r\n]/g,"_").slice(0,220),key=`users/${req.user.uid}/${id}`;
     await s3.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:req.file.buffer,ContentType:req.file.mimetype||"application/octet-stream"}));
     const r=await pool.query("INSERT INTO stored_files(id,owner_uid,folder_id,name,object_key,size_bytes,mime_type) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,folder_id,size_bytes,mime_type,created_at",[id,req.user.uid,folderId,safeName,key,req.file.size,req.file.mimetype||"application/octet-stream"]);
     const x=r.rows[0];res.status(201).json({id:x.id,name:x.name,folderId:x.folder_id,size:Number(x.size_bytes),type:x.mime_type,createdAt:asIso(x.created_at)});
   }catch(e){console.error(e);res.status(500).json({error:"Datei konnte nicht gespeichert werden."});}
 });
 app.get("/api/files/:id/download",async(req,res)=>{
-  try{const r=await pool.query("SELECT name,object_key,mime_type FROM stored_files WHERE id=$1 AND owner_uid=$2",[req.params.id,req.user.uid]);if(!r.rowCount)return res.status(404).json({error:"Datei nicht gefunden."});const f=r.rows[0],url=await getSignedUrl(s3,new GetObjectCommand({Bucket:bucket,Key:f.object_key,ResponseContentDisposition:\`attachment; filename*=UTF-8''\${encodeURIComponent(f.name)}\`,ResponseContentType:f.mime_type}),{expiresIn:300});res.json({url});}
+  try{const r=await pool.query("SELECT name,object_key,mime_type FROM stored_files WHERE id=$1 AND owner_uid=$2",[req.params.id,req.user.uid]);if(!r.rowCount)return res.status(404).json({error:"Datei nicht gefunden."});const f=r.rows[0],url=await getSignedUrl(s3,new GetObjectCommand({Bucket:bucket,Key:f.object_key,ResponseContentDisposition:`attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`,ResponseContentType:f.mime_type}),{expiresIn:300});res.json({url});}
   catch(e){console.error(e);res.status(500).json({error:"Download konnte nicht vorbereitet werden."});}
 });
 app.delete("/api/files/:id",async(req,res)=>{
