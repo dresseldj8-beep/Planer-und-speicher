@@ -1,8 +1,8 @@
 {
   "name": "planer-und-speicher",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "Planer & Speicher – Kalender, Teamverwaltung und Cloud-Dateiablage",
+  "description": "Planer & Speicher – Kalender, Erinnerungen, Teamverwaltung und Cloud-Dateiablage",
   "main": "electron/main.cjs",
   "scripts": {
     "start": "node server.js",
@@ -10,24 +10,12 @@
     "desktop": "electron .",
     "build:win": "electron-builder --win nsis --x64"
   },
-  "engines": {
-    "node": ">=20"
-  },
+  "engines": { "node": ">=20" },
   "build": {
     "appId": "de.planerundspeicher.desktop",
     "productName": "Planer & Speicher",
     "directories": { "output": "dist" },
-    "files": [
-      "electron/**/*",
-      "server.js",
-      "app.js",
-      "index.html",
-      "styles.css",
-      "icon.svg",
-      "manifest.webmanifest",
-      "sw.js",
-      "package.json"
-    ],
+    "files": ["electron/**/*", "server.js", "app.js", "index.html", "styles.css", "icon.svg", "manifest.webmanifest", "sw.js", "package.json"],
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],
       "artifactName": "Planer-und-Speicher-Setup-${version}.${ext}"
@@ -40,11 +28,15 @@
     }
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.750.0",
+    "@aws-sdk/s3-request-presigner": "^3.750.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "firebase-admin": "^13.0.2",
-    "helmet": "^8.0.0"
+    "helmet": "^8.0.0",
+    "multer": "^1.4.5-lts.1",
+    "pg": "^8.13.3"
   },
   "devDependencies": {
     "electron": "^35.0.0",
